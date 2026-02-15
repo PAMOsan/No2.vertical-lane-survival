@@ -1,0 +1,1492 @@
+<!doctype html>
+<html lang="ja">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Vertical Lane Survival 完全版</title>
+  <style>
+    body {
+      margin: 0;
+      background: #111;
+      color: #fff;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    #ui {
+      padding: 8px 12px;
+      display: flex;
+      gap: 16px;
+      align-items: center;
+      font-size: 14px;
+    }
+
+    #ui span.value {
+      min-width: 40px;
+      display: inline-block;
+      text-align: center;
+    }
+
+    #ui button {
+      margin-left: auto;
+      padding: 6px 12px;
+      border-radius: 6px;
+      border: none;
+      background: #1f6feb;
+      color: #fff;
+      cursor: pointer;
+    }
+
+    #wrap {
+      max-width: 520px;
+      margin: 0 auto 12px;
+      padding: 0 8px;
+    }
+
+    canvas {
+      width: 100%;
+      background: #151515;
+      border-radius: 8px;
+      border: 3px solid #333;
+      display: block;
+      touch-action: none;
+    }
+
+    #gameArea {
+      position: relative;
+    }
+
+    #overlay .main {
+      font-size: 48px;
+      font-weight: 900;
+      color: #fff59d;
+      text-shadow: 0 0 16px #000;
+    }
+
+    #overlay .sub {
+      margin-top: 8px;
+      font-size: 18px;
+    }
+
+    @keyframes clearShine {
+      0% {
+        text-shadow: 0 0 10px #fff, 0 0 20px #b388ff;
+        opacity: 0.6;
+      }
+
+      50% {
+        text-shadow: 0 0 20px #fff, 0 0 40px #e1baff;
+        opacity: 1;
+      }
+
+      100% {
+        text-shadow: 0 0 10px #fff, 0 0 20px #b388ff;
+        opacity: 0.6;
+      }
+    }
+
+    #overlay .main {
+      animation: clearShine 1.2s infinite;
+    }
+
+    /* =============================
+   overlay（中央の横長帯）
+============================= */
+    #overlay {
+      position: absolute;
+      left: 0;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 100%;
+      height: 25%;
+
+      background: rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(2px);
+
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      flex-direction: column;
+
+      pointer-events: none;
+      text-align: center;
+      border-radius: 8px;
+
+      opacity: 0;
+      /* ←重要 */
+    }
+
+    /* メインテキスト（CLEAR / GAME OVER） */
+    #overlay .main {
+      font-size: 48px;
+      font-weight: 900;
+      padding: 12px 24px;
+      border-radius: 8px;
+      text-shadow: 0 0 16px #000;
+    }
+
+    /* サブテキスト */
+    #overlay .sub {
+      margin-top: 8px;
+      font-size: 20px;
+      padding: 4px 12px;
+      border-radius: 6px;
+      background: rgba(0, 0, 0, 0.35);
+    }
+
+    /* =============================
+   CLEAR 専用
+============================= */
+    #overlay.clear .main {
+      animation: clearShine 1.2s infinite;
+      color: #fff59d;
+    }
+
+    /* =============================
+   GAME OVER 専用
+============================= */
+    #overlay.gameover .main {
+      color: #ff6b6b;
+      text-shadow: 0 0 6px rgba(255, 0, 0, 0.4);
+      animation: none;
+    }
+
+    #overlay.gameover .sub {
+      color: #ddd;
+    }
+
+    .startBtn {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      padding: 20px 40px;
+      font-size: 24px;
+      border-radius: 12px;
+      cursor: pointer;
+      z-index: 10;
+    }
+
+    .startBtn.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="ui">
+    武器:<span class="value" id="weaponText">GUN</span>
+    味方:<span class="value" id="allyText">0</span>
+    Kill:<span class="value" id="killText">0</span>
+    <button id="restartBtn">Restart</button>
+
+  </div>
+  <div id="wrap">
+    <div id="gameArea">
+      <canvas id="game" width="520" height="1100"></canvas>
+
+      <button id="startBtn" class="startBtn">START</button>
+
+      <div id="overlay">
+        <div class="main" id="overlayMain"></div>
+        <div class="sub" id="overlaySub"></div>
+      </div>
+    </div>
+  </div>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  <script>
+    /* ============================================================
+       基盤
+    ============================================================ */
+
+    /* =============================
+       WebAudio SEシステム
+    ============================= */
+
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const SE = {};
+
+    async function loadSE(name, url) {
+      const res = await fetch(url);
+      const buf = await res.arrayBuffer();
+      SE[name] = await audioCtx.decodeAudioData(buf);
+    }
+
+    function playSE(name, volume = 1) {
+      if (!SE[name]) return;
+
+      const src = audioCtx.createBufferSource();
+      const gain = audioCtx.createGain();
+
+      src.buffer = SE[name];
+      gain.gain.value = volume;
+
+      src.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      src.start(0);
+    }
+
+    // キー入力設定
+    let keyLeft = false;
+    let keyRight = false;
+
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "a" || e.key === "A" || e.key === "ArrowLeft") keyLeft = true;
+      if (e.key === "d" || e.key === "D" || e.key === "ArrowRight") keyRight = true;
+    });
+
+    document.addEventListener("keyup", (e) => {
+      if (e.key === "a" || e.key === "A" || e.key === "ArrowLeft") keyLeft = false;
+      if (e.key === "d" || e.key === "D" || e.key === "ArrowRight") keyRight = false;
+    });
+
+
+
+    // 
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const W = canvas.width;
+    const H = canvas.height;
+
+    const weaponText = document.getElementById("weaponText");
+    const allyText = document.getElementById("allyText");
+    const killText = document.getElementById("killText");
+    const restartBtn = document.getElementById("restartBtn");
+    const overlay = document.getElementById("overlay");
+    const overlayMain = document.getElementById("overlayMain");
+    const overlaySub = document.getElementById("overlaySub");
+    /* ===== 結果表示（追加） ===== */
+    function showResult(type, main, sub) {
+
+      overlay.classList.remove("clear", "gameover");
+
+      if (type === "clear") {
+        overlay.classList.add("clear");
+      } else {
+        overlay.classList.add("gameover");
+      }
+
+      overlayMain.textContent = main;
+      overlaySub.textContent = sub;
+      overlay.style.opacity = 1;
+
+    }
+
+    let player;
+    let gameStarted = false;
+    let bullets = [];
+    let allyBullets = [];
+    let enemyGroups = [];
+    let items = [];
+    let allies = [];
+    let floatingTexts = [];
+    let particles = [];
+    let boss = null;
+
+    let chestGoldMultiplier = 1;
+
+    let elapsed = 0;
+    let shootAcc = 0;
+    let allyShootAcc = 0;
+    let spawnEnemyTimer = 0;
+    let spawnItemTimer = 0;
+    let killCount = 0;
+    let isGameOver = false;
+    let stopLoop = false;
+
+    let firstAllyUpgradeGiven = false;
+
+    const SURVIVE_TIME = 60;
+
+    function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+    function dist2(ax, ay, bx, by) { const dx = ax - bx, dy = ay - by; return dx * dx + dy * dy; }
+
+    async function initSound() {
+      await audioCtx.resume();
+
+      await Promise.all([
+        loadSE("shoot", "ロボットを殴る.mp3"),
+        loadSE("enemyDead", "ロボットを強く殴る.mp3"),
+        loadSE("eliteDead", "鞭で攻撃.mp3"),
+        loadSE("bossDead", "必殺技ヒット.mp3"),
+        loadSE("upgrade", "琴の滑奏.mp3"),
+        loadSE("clear", "教会の祈り.mp3"),
+        loadSE("gameover", "お寺の鐘.mp3")
+      ]);
+    }
+
+
+    function updateWeaponUI() {
+      // ★武器タイプ廃止 → すべて GUN として扱う
+      const lv = weapon.gun || 1;  // 初期値は Lv1
+
+      weaponText.textContent = `GUN : Lv${lv}`;
+    }
+
+    function getFireRate() {
+      const lv = weapon.gun || 1;
+
+      // ★強化版：レベルごとに急激に連射速度が上がる
+      // 旧：1 + 0.4*(lv-1)
+      // 新：1 + 0.8*(lv-1)  ← 2倍強化
+      return 1 + 0.6 * (lv - 1);
+    }
+
+    function pushFloatingText(x, y, text, color = "#fff59d", size = 22) {
+      floatingTexts.push({
+        x, y, text, color, size,
+        life: 0,
+        ttl: 1.2,
+        vy: -40,
+        vx: 0
+      });
+    }
+
+    function spawnSparkle(x, y, count = 20) {
+      for (let i = 0; i < count; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 60 + Math.random() * 120;
+        particles.push({
+          x, y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd,
+          life: 0,
+          ttl: 0.6,
+          color: "#fff59d",
+          size: 3
+        });
+      }
+    }
+    function spawnEnemyBreak(x, y, count = 14) {
+      for (let i = 0; i < count; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 80 + Math.random() * 140;
+        particles.push({
+          x, y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd,
+          life: 0,
+          ttl: 0.5,
+          color: "#ffcc66",
+          size: 2
+        });
+      }
+    }
+    function showLevelUp(x, y) {
+      // 大きめの光の爆発
+      for (let i = 0; i < 40; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 120 + Math.random() * 200;
+        particles.push({
+          x, y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd,
+          life: 0,
+          ttl: 0.5,
+          color: "#ffe066",
+          size: 4
+        });
+      }
+
+      // 大きめのレベルアップ文字
+      pushFloatingText(x, y - 20, "LEVEL UP!!", "#fff176", 34);
+    }
+
+    /* ============================================================
+       スポーン
+    ============================================================ */
+    function shouldSpawnObjects() {
+      if (boss && !boss.dead) return false;
+      return true;
+    }
+
+    function spawnEnemyGroup() {
+      if (!shouldSpawnObjects()) return;
+
+      const progress = Math.min(elapsed / SURVIVE_TIME, 1);
+      // 敵の出現率　抽選
+      let minC = progress < 0.33 ? 0 : progress < 0.66 ? 3 : 15; //序盤 3体~　：終盤 15体~
+      let maxC = progress < 0.33 ? 1 : progress < 0.66 ? 6 : 20; //序盤 ~6体　：終盤 ~20体
+
+      const count = Math.floor(minC + Math.random() * (maxC - minC + 1));
+
+      const group = {
+        x: clamp(Math.random() * W, 80, W - 80),
+        y: -120,
+        enemies: []
+      };
+
+      for (let i = 0; i < count; i++) {
+        group.enemies.push({
+          ox: (Math.random() * 120 - 60),
+          oy: Math.random() * 60,
+          hp: 1,
+          maxHp: 1,
+          isElite: false
+        });
+      }
+
+      let eliteRate = 0;
+      // エリート戦士の出現率
+      if (progress >= 0.33 && progress < 0.66) eliteRate = 0.10; //中盤10％
+      else if (progress >= 0.66) eliteRate = 0.20; //終盤20％
+
+      if (Math.random() < eliteRate) {
+        group.enemies.push({
+          ox: (Math.random() * 160 - 80),
+          oy: Math.random() * 80,
+          hp: 50 + Math.floor(Math.random() * 31),
+          maxHp: 80,
+          isElite: true
+        });
+      }
+
+      enemyGroups.push(group);
+    }
+
+
+    /* ============================================================
+       アイテム（味方＋／−、宝箱）
+       緑20% / 赤10% / 銃（時間で変動）
+    ============================================================ */
+    let chestTimer = 0;
+
+    function spawnItem(dt) {
+      if (!shouldSpawnObjects()) return;
+
+      chestTimer += dt;
+
+      // ★6秒ごとに宝箱を確定出現
+      if (chestTimer >= 5) {
+        chestTimer = 0;
+        spawnChest();
+        return;
+      }
+
+      const x = clamp(Math.random() * W, 60, W - 60);
+
+      // ★最初の1回だけは緑確定
+      if (!firstAllyUpgradeGiven) {
+        const val = 1 + Math.floor(Math.random() * 5);
+        items.push({
+          type: "allyPlus",
+          x, y: -40,
+          op: "add",
+          val,
+          label: "+" + val
+        });
+        firstAllyUpgradeGiven = true;
+        return;
+      }
+
+      /* ★★★ ここから追加：銃アップグレードの確率を時間で変える ★★★ */
+
+      let gunRate = 0.7; // 初期：70%
+
+      if (elapsed < 10) {
+        gunRate = 0.70; // 序盤：たくさん出る
+      } else if (elapsed < 20) {
+        gunRate = 0.55; // 中盤：少し減らす
+      } else if (elapsed < 30) {
+        gunRate = 0.40; // 中盤後半：さらに減らす
+      } else {
+        gunRate = 0.35; // 終盤：控えめ
+      }
+
+      // ★銃アップグレード抽選
+      if (Math.random() < gunRate) {
+        spawnChest();
+        return;
+      }
+
+      /* ★★★ ここまで追加 ★★★ */
+
+      // ★緑20%
+      const r = Math.random();
+      if (r < 0.20) {
+        const val = 1 + Math.floor(Math.random() * 5);
+        items.push({
+          type: "allyPlus",
+          x, y: -40,
+          op: "add",
+          val,
+          label: "+" + val
+        });
+        return;
+      }
+
+      // ★赤10%
+      if (r < 0.30) {
+        const val = (Math.random() < 0.5) ? 2 : 3;
+        items.push({
+          type: "allyMinus",
+          x, y: -40,
+          op: "sub",
+          val,
+          label: "-" + val
+        });
+        return;
+      }
+
+      // ★残りは銃（保険）
+      spawnChest();
+    }
+
+    function spawnChest() {
+      const x = clamp(Math.random() * W, 60, W - 60);
+      const t = elapsed;
+
+      let rarity = "bronze";
+
+      if (t < 20) {
+        rarity = "bronze"; // 青のみ
+      }
+      else if (t < 35) {
+        rarity = "silver"; // 15〜40秒の間は銀
+      }
+      else {
+        // 35秒以降は金のみ
+        rarity = "gold";
+      }
+
+      // guard は宝箱の硬さなのでそのままでもOK
+      let guard = 0;
+
+
+      if (rarity === "bronze") {
+        guard = 6 + Math.floor(Math.random() * 5);      // 5～10
+      }
+      else if (rarity === "silver") {
+        guard = 30 + Math.floor(Math.random() * 21);    // 30～50
+      }
+      else {
+        guard = 150 + Math.floor(Math.random() * 31);   // 150～180
+      }
+
+
+      items.push({
+        type: "chest",
+        rarity,
+        x, y: -40,
+        guard,
+        weaponType: "gun",
+        width: 120,
+        height: 24
+      });
+    }
+
+    /* ============================================================
+       武器アップグレード
+    ============================================================ */
+    function upgradeWeaponByType(type, rarity) {
+      // ★武器タイプ廃止 → type は無視して GUN を強化
+      const add = (rarity === "gold") ? 3 :
+        (rarity === "silver") ? 2 : 1;  // ★ここを変更！
+
+      if (!weapon.gun) weapon.gun = 1;
+      weapon.gun += add;
+
+      updateWeaponUI();
+      pushFloatingText(player.x, player.y - 40, `+${add} Lv`, "#b9f6ca", 26);
+    }
+    /* ============================================================
+       ボス
+    ============================================================ */
+    function spawnBoss() {
+      boss = {
+        x: W / 2,
+        y: -200,
+        r: 80,
+        hp: 8000 + Math.floor(Math.random() * 1501), // ★10000〜12000
+        dead: false
+      };
+    }
+
+    function spawnBossBreak(x, y) {
+
+      // ★細かい破片
+      for (let i = 0; i < 140; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 300 + Math.random() * 500;
+
+        particles.push({
+          x, y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd,
+          life: 0,
+          ttl: 0.8 + Math.random() * 0.5,
+          color: "#e8d9ff",
+          size: 1 + Math.random() * 1.5
+        });
+      }
+
+      // ★白フラッシュ
+      particles.push({
+        x, y,
+        vx: 0,
+        vy: 0,
+        life: 0,
+        ttl: 0.25,
+        color: "rgba(255,255,255,0.9)",
+        size: 90
+      });
+    }
+
+
+
+    /* ============================================================
+       弾生成
+    ============================================================ */
+    function shootOnce() {
+
+      // 音
+      playSE("shoot", 0.4);
+
+
+
+      const lv = weapon.gun || 1;
+
+      // ★Lv10ごとに横の弾数が増える
+      const horizontalCount = Math.floor((lv - 1) / 10) + 1;
+
+      // 横方向の広がり
+      const spread = 8 + lv * 0.3;
+
+      // 中心から左右に広げるための開始位置
+      const start = -(horizontalCount - 1) / 2;
+
+      for (let i = 0; i < horizontalCount; i++) {
+        const offsetIndex = start + i;
+        const offset = offsetIndex * spread;
+
+        bullets.push({
+          x: player.x + offset,
+          y: player.y - 10,
+          vx: 0,
+          vy: -560,
+          dmg: 1
+        });
+      }
+    }
+
+    function allyShoot(dt) {
+      if (allies.length === 0) return;
+      allyShootAcc += dt * getFireRate();
+      while (allyShootAcc >= 1) {
+        allyShootAcc -= 1;
+        for (let i = 0; i < allies.length; i++) {
+          const ax = player.x - 40 + (i % 5) * 20 + (Math.random() * 10 - 5);
+          const ay = player.y + 20 + Math.floor(i / 5) * 20 + (Math.random() * 6 - 3);
+          allyBullets.push({
+            x: ax,
+            y: ay,
+            vx: (Math.random() * 40 - 20),
+            vy: -520 + (Math.random() * 40 - 20),
+            dmg: 1
+          });
+        }
+      }
+    }
+    /* ============================================================
+       弾更新（プレイヤー・味方）
+    ============================================================ */
+    function updatePlayerBullets(dt) {
+      for (let i = bullets.length - 1; i >= 0; i--) {
+        const b = bullets[i];
+        b.y += b.vy * dt;
+
+        if (b.y < -40) {
+          bullets.splice(i, 1);
+          continue;
+        }
+
+        // ボス
+        if (boss && !boss.dead) {
+          if (dist2(b.x, b.y, boss.x, boss.y) < (boss.r + 2) ** 2) {
+            boss.hp -= b.dmg;
+            bullets.splice(i, 1);
+
+            function spawnBossBreak(x, y) {
+
+              // ★細かい破片
+              for (let i = 0; i < 140; i++) {
+                const ang = Math.random() * Math.PI * 2;
+                const spd = 300 + Math.random() * 500;
+
+                particles.push({
+                  x, y,
+                  vx: Math.cos(ang) * spd,
+                  vy: Math.sin(ang) * spd,
+                  life: 0,
+                  ttl: 0.8 + Math.random() * 0.5,
+                  color: "#e8d9ff",
+                  size: 1 + Math.random() * 1.5
+                });
+              }
+
+              // ★光のリング ← ここに入れる
+              for (let i = 0; i < 40; i++) {
+                const ang = Math.random() * Math.PI * 2;
+                const spd = 120 + Math.random() * 180;
+                particles.push({
+                  x, y,
+                  vx: Math.cos(ang) * spd,
+                  vy: Math.sin(ang) * spd,
+                  life: 0,
+                  ttl: 1.0,
+                  color: "#ffffff",
+                  size: 2
+                });
+              }
+            }
+
+            continue;
+          }
+        }
+
+        // 宝箱
+        let removed = false;
+        for (let j = items.length - 1; j >= 0; j--) {
+          const it = items[j];
+          if (it.type !== "chest") continue;
+
+          const halfW = it.width / 2;
+          const halfH = it.height / 2;
+
+          if (Math.abs(b.x - it.x) < halfW && Math.abs(b.y - it.y) < halfH) {
+            it.guard -= b.dmg;
+            bullets.splice(i, 1);
+            removed = true;
+
+            if (it.guard <= 0) {
+              showLevelUp(it.x, it.y);
+              upgradeWeaponByType(it.weaponType, it.rarity);
+              items.splice(j, 1);
+            }
+            break;
+          }
+        }
+        if (removed) continue;
+
+        // 敵
+        for (let gi = enemyGroups.length - 1; gi >= 0; gi--) {
+          const g = enemyGroups[gi];
+          for (let ei = g.enemies.length - 1; ei >= 0; ei--) {
+            const e = g.enemies[ei];
+            const ex = g.x + e.ox;
+            const ey = g.y + e.oy;
+            const hitR = e.isElite ? 33 : 21;
+
+            if (dist2(b.x, b.y, ex, ey) < hitR * hitR) {
+              e.hp -= b.dmg;
+              bullets.splice(i, 1);
+
+              if (e.hp <= 0) {
+
+                // ★ここから音処理 --------------------------
+
+                if (e.isElite) {
+                  // エリート撃破音
+                  playSE("eliteDead", 0.3);
+
+                } else {
+                  // 通常敵撃破音（大量再生対策）
+                  playSE("enemyDead", 0.3);
+
+                }
+
+                // ★ここまで音処理 --------------------------
+
+                spawnEnemyBreak(ex, ey);
+                g.enemies.splice(ei, 1);
+                killCount++;
+                killText.textContent = killCount;
+              }
+              break;
+            }
+          }
+        }
+      }
+    }
+
+    function updateAllyBullets(dt) {
+      for (let i = allyBullets.length - 1; i >= 0; i--) {
+        const b = allyBullets[i];
+        b.y += b.vy * dt;
+        b.x += b.vx * dt;
+
+        if (b.y < -40 || b.x < -40 || b.x > W + 40) {
+          allyBullets.splice(i, 1);
+          continue;
+        }
+
+        let removed = false;
+
+        /* -------------------------
+           ★ボス判定（追加）
+        ------------------------- */
+        if (boss && !boss.dead) {
+          if (dist2(b.x, b.y, boss.x, boss.y) < (boss.r + 7) ** 2) {
+
+            boss.hp -= b.dmg;
+            allyBullets.splice(i, 1);
+            removed = true;
+
+            // ★撃破処理
+            if (boss.hp <= 0) {
+
+              // ★ボス撃破音
+              playSE("bossDead", 0.6);
+
+              // クリア音
+              playSE("clear", 0.6);
+
+
+
+              boss.dead = true;
+
+              // ★破壊エフェクト
+              spawnBossBreak(boss.x, boss.y);
+
+              // ★ゲーム停止は遅らせる
+              setTimeout(() => {
+                isGameOver = true;
+                stopLoop = true;
+
+                showResult("clear", "CLEAR!!", "ボスを撃破しました");
+
+              }, 600);
+            }
+
+            // ★ここで必ず continue（位置が重要）
+            continue;
+          }
+        }
+
+        /* -------------------------
+           宝箱
+        ------------------------- */
+        for (let j = items.length - 1; j >= 0; j--) {
+          const it = items[j];
+          if (it.type !== "chest") continue;
+
+          const halfW = it.width / 2;
+          const halfH = it.height / 2;
+
+          if (Math.abs(b.x - it.x) < halfW && Math.abs(b.y - it.y) < halfH) {
+            it.guard -= b.dmg;
+            allyBullets.splice(i, 1);
+            removed = true;
+
+            if (it.guard <= 0) {
+              showLevelUp(it.x, it.y);
+              upgradeWeaponByType(it.weaponType, it.rarity);
+
+              // ★強化音
+              playSE("upgrade", 0.9);
+
+
+              items.splice(j, 1);
+            }
+            break;
+          }
+        }
+        if (removed) continue;
+
+        /* -------------------------
+           敵
+        ------------------------- */
+        for (let gi = enemyGroups.length - 1; gi >= 0; gi--) {
+          const g = enemyGroups[gi];
+          for (let ei = g.enemies.length - 1; ei >= 0; ei--) {
+            const e = g.enemies[ei];
+            const ex = g.x + e.ox;
+            const ey = g.y + e.oy;
+            const hitR = e.isElite ? 33 : 21;
+
+            if (dist2(b.x, b.y, ex, ey) < hitR * hitR) {
+              e.hp -= b.dmg;
+              allyBullets.splice(i, 1);
+              removed = true;
+
+              if (e.hp <= 0) {
+                spawnEnemyBreak(ex, ey);
+                g.enemies.splice(ei, 1);
+                killCount++;
+                killText.textContent = killCount;
+              }
+              break;
+            }
+          }
+          if (removed) break;
+        }
+      }
+    }
+
+    /* ============================================================
+       オブジェクト更新
+    ============================================================ */
+    function updateObjects(dt) {
+      // 敵
+      const enemySpeed = 80;
+      for (let gi = enemyGroups.length - 1; gi >= 0; gi--) {
+        const g = enemyGroups[gi];
+        g.y += enemySpeed * dt;
+
+        for (let ei = g.enemies.length - 1; ei >= 0; ei--) {
+          const e = g.enemies[ei];
+          const ey = g.y + e.oy;
+
+          if (ey >= player.y) {
+            if (allies.length > 0) {
+              allies.pop();
+              allyText.textContent = allies.length;
+              g.enemies.splice(ei, 1);
+            } else {
+              isGameOver = true;
+              stopLoop = true;
+              showResult("gameover", "GAME OVER", "部隊壊滅...");
+
+              return;
+            }
+          }
+        }
+
+        if (g.enemies.length === 0 || g.y > H + 200) {
+          enemyGroups.splice(gi, 1);
+        }
+      }
+
+      // アイテム
+      const itemSpeed = 60;
+      for (let i = items.length - 1; i >= 0; i--) {
+        const it = items[i];
+        it.y += itemSpeed * dt;
+
+        // アイテム取得
+        if (Math.abs(player.x - it.x) < 50 && Math.abs(player.y - it.y) < 50) {
+
+          if (it.type === "allyPlus") {
+
+            if (it.op === "add") {
+              for (let n = 0; n < it.val; n++) {
+                if (allies.length < 60) allies.push({});
+              }
+            }
+
+            if (it.op === "mul") {
+              allies.length = Math.min(Math.floor(allies.length * it.val), 60);
+            }
+
+            allyText.textContent = allies.length;
+            pushFloatingText(player.x, player.y - 40, it.label, "#66ff66", 26);
+          }
+
+          if (it.type === "allyMinus") {
+
+            if (it.op === "sub") {
+              for (let n = 0; n < it.val; n++) {
+                if (allies.length > 0) allies.pop();
+              }
+            }
+
+            if (it.op === "div") {
+              allies.length = Math.floor(allies.length / it.val);
+            }
+
+            allyText.textContent = allies.length;
+            pushFloatingText(player.x, player.y - 40, it.label, "#ff6666", 26);
+          }
+
+          items.splice(i, 1);
+          continue;
+        }
+
+        if (it.y > H + 100) {
+          items.splice(i, 1);
+        }
+      }
+
+      // 味方位置（自然＆整列・揺れなし）
+      for (let i = 0; i < allies.length; i++) {
+        const row = Math.floor(i / 5);
+        const col = i % 5;
+
+        // 整列位置（揺れなし）
+        const targetX = player.x - 40 + col * 20;
+        const targetY = player.y + 30 + row * 22;
+
+        // 初期配置
+        if (!allies[i].x) {
+          allies[i].x = targetX;
+          allies[i].y = targetY;
+        }
+
+        // ★ふんわり追従（揺れない）
+        const smooth = 0.18; // 遅れ具合（0.12〜0.20が自然）
+
+        allies[i].x += (targetX - allies[i].x) * smooth;
+        allies[i].y += (targetY - allies[i].y) * smooth;
+      }
+
+      // ボス
+      if (boss && !boss.dead) {
+        boss.y += 35 * dt;
+
+        if (boss.y >= player.y) {
+          // ゲームオーバー音
+          playSE("gameover", 0.6);
+
+
+          isGameOver = true;
+          stopLoop = true;
+          showResult("gameover", "GAME OVER", "敵のボスが防衛ラインに到達しました...");
+        }
+      }
+    }
+
+    /* ============================================================
+       メイン更新・描画
+    ============================================================ */
+    function update(dt) {
+      if (isGameOver) return;
+
+      elapsed += dt;
+
+      if (!boss && elapsed >= SURVIVE_TIME) {
+        spawnBoss();
+      }
+
+      player.y = H - 80;
+      // ★キーボード移動（A / D / ← / →）
+      if (keyLeft) player.x -= 8;
+      if (keyRight) player.x += 8;
+
+      // 画面外に出ないようにする
+      player.x = clamp(player.x, 20, W - 20);
+
+      if (!boss || boss.dead) {
+        spawnEnemyTimer += dt;
+        spawnItemTimer += dt;
+
+        const progress = Math.min(elapsed / SURVIVE_TIME, 1);
+        const enemyInterval = 1.4 - progress * 0.7;
+        const itemInterval = 3.0 - progress * 1.0;
+
+        if (spawnEnemyTimer >= enemyInterval) {
+          spawnEnemyTimer = 0;
+          spawnEnemyGroup();
+        }
+        if (spawnItemTimer >= itemInterval) {
+          spawnItemTimer = 0;
+          spawnItem(dt);
+        }
+      }
+
+      shootAcc += dt * getFireRate();
+      while (shootAcc >= 1) {
+        shootOnce();
+        shootAcc -= 1;
+      }
+
+      allyShoot(dt);
+      updatePlayerBullets(dt);
+      updateAllyBullets(dt);
+      updateObjects(dt);
+
+      for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        const t = floatingTexts[i];
+        t.life += dt;
+        t.x += (t.vx || 0) * dt;
+        t.y += (t.vy || 0) * dt;
+        if (t.life >= t.ttl) floatingTexts.splice(i, 1);
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life += dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        if (p.life >= p.ttl) particles.splice(i, 1);
+      }
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = "#151515";
+      ctx.fillRect(0, 0, W, H);
+
+      // ライン
+      ctx.strokeStyle = "rgba(255,255,255,0.15)";
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.moveTo(0, player.y);
+      ctx.lineTo(W, player.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // プレイヤー
+      ctx.fillStyle = "#4caf50";
+      ctx.beginPath();
+      ctx.arc(player.x, player.y - 10, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillRect(player.x - 10, player.y - 10, 20, 24);
+
+      // 味方
+      ctx.fillStyle = "#66bb6a";
+      for (const a of allies) {
+        ctx.beginPath();
+        ctx.arc(a.x, a.y, 10, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // プレイヤー弾（Lv5ごとに色変更）
+      for (const b of bullets) {
+        let lv = weapon.gun || 1;
+
+        let color = "#ffeb3b"; // Lv1〜4: 黄色
+
+        if (lv >= 5 && lv < 10) color = "#ffa726";   // オレンジ
+        if (lv >= 10 && lv < 15) color = "#ff7043";  // 赤オレンジ
+        if (lv >= 15 && lv < 20) color = "#ab47bc";  // 紫
+        if (lv >= 20) color = "#29b6f6";             // 水色（最強感）
+
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 味方弾
+      ctx.fillStyle = "#a5ff7a";
+      for (const b of allyBullets) {
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 敵
+      for (const g of enemyGroups) {
+        for (const e of g.enemies) {
+          const ex = g.x + e.ox;
+          const ey = g.y + e.oy;
+          // エリート敵
+          if (e.isElite) {
+            // ★オーラ
+            const grd = ctx.createRadialGradient(ex, ey, 10, ex, ey, 40);
+            grd.addColorStop(0, "rgba(255,180,0,0.9)");
+            grd.addColorStop(1, "rgba(255,180,0,0)");
+            ctx.fillStyle = grd;
+            ctx.beginPath();
+            ctx.arc(ex, ey, 40, 0, Math.PI * 2);
+            ctx.fill();
+
+            // ★本体
+            ctx.fillStyle = "#ff9800";
+            ctx.beginPath();
+            ctx.arc(ex, ey, 30, 0, Math.PI * 2);
+            ctx.fill();
+
+            // ★HPバー（追加）
+            const barW = 40;   // 幅
+            const barH = 6;    // 高さ
+            const hpRatio = e.hp / e.maxHp;
+
+            // 背景
+            ctx.fillStyle = "rgba(0,0,0,0.6)";
+            ctx.fillRect(ex - barW / 2, ey - 45, barW, barH);
+
+            // 残りHP
+            ctx.fillStyle = "#ff5252";
+            ctx.fillRect(ex - barW / 2, ey - 45, barW * hpRatio, barH);
+
+            // 枠線
+            ctx.strokeStyle = "#fff";
+            ctx.lineWidth = 1;
+            ctx.strokeRect(ex - barW / 2, ey - 45, barW, barH);
+
+          } else {
+            // 通常敵
+            ctx.fillStyle = "#e53935";
+            ctx.beginPath();
+            ctx.arc(ex, ey, 21, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+
+      // アイテム
+      for (const it of items) {
+        if (it.type === "allyPlus") {
+          ctx.fillStyle = "rgba(102,255,102,0.5)";
+          ctx.fillRect(it.x - 60, it.y - 12, 120, 24);
+          ctx.fillStyle = "#000";
+          ctx.font = "20px sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(it.label, it.x, it.y + 7);
+        } else if (it.type === "allyMinus") {
+          ctx.fillStyle = "rgba(255,80,80,0.5)";
+          ctx.fillRect(it.x - 60, it.y - 12, 120, 24);
+          ctx.fillStyle = "#000";
+          ctx.font = "20px sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(it.label, it.x, it.y + 7);
+        } else if (it.type === "chest") {
+
+          // 背景（控えめカラー）
+          if (it.rarity === "bronze") {
+            ctx.fillStyle = "rgba(120,200,255,0.75)";
+          } else if (it.rarity === "silver") {
+            ctx.fillStyle = "rgba(180,200,255,0.85)";
+          } else {
+            ctx.fillStyle = "rgba(255,240,120,0.90)";
+          }
+          ctx.fillRect(it.x - it.width / 2, it.y - it.height / 2, it.width, it.height);
+
+          /* ★さらに控えめ外側グロー（半径30・透明度0.35） */
+          let glowColor = null;
+          if (it.rarity === "silver") glowColor = "rgba(180,200,255,0.35)";
+          if (it.rarity === "gold") glowColor = "rgba(255,220,0,0.35)";
+
+          if (glowColor) {
+            const grd = ctx.createRadialGradient(it.x, it.y, 6, it.x, it.y, 30);
+            grd.addColorStop(0, glowColor);
+            grd.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.fillStyle = grd;
+            ctx.beginPath();
+            ctx.arc(it.x, it.y, 30, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          /* ★内側ライン（視認性は維持） */
+          if (it.rarity === "silver") ctx.strokeStyle = "rgba(220,230,255,1)";
+          if (it.rarity === "gold") ctx.strokeStyle = "rgba(255,230,80,1)";
+          if (it.rarity !== "bronze") {
+            ctx.lineWidth = 2;
+            ctx.strokeRect(it.x - it.width / 2, it.y - it.height / 2, it.width, it.height);
+          }
+
+          // 武器アイコン
+          ctx.fillStyle = "#000";
+          ctx.font = "20px sans-serif";
+          ctx.textAlign = "left";
+          ctx.fillText("[GUN]", it.x - it.width / 2 + 6, it.y + 7);
+
+          // ガード数字
+          ctx.textAlign = "right";
+          ctx.fillText(it.guard, it.x + it.width / 2 - 8, it.y + 7);
+        }
+      }
+      // ボス
+      if (boss && !boss.dead) {
+
+        // ★オーラ（外側の光）
+        const grd = ctx.createRadialGradient(
+          boss.x, boss.y, boss.r * 0.4,
+          boss.x, boss.y, boss.r * 1.5
+        );
+        grd.addColorStop(0, "rgba(200,160,255,0.6)");
+        grd.addColorStop(1, "rgba(200,160,255,0)");
+
+        ctx.fillStyle = grd;
+        ctx.beginPath();
+        ctx.arc(boss.x, boss.y, boss.r * 1.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // ★ボス本体（見た目だけ大きく）
+        ctx.fillStyle = "#7e57c2";
+        ctx.beginPath();
+        const visualR = boss.r * 1.05;   // ← 見た目だけ5%大きく
+
+        ctx.arc(boss.x, boss.y, visualR, 0, Math.PI * 2); // ← ★ここが重要！
+        ctx.fill();
+
+        // HP表示
+        ctx.fillStyle = "#fff";
+        ctx.font = "18px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("Boss HP: " + boss.hp, boss.x, boss.y - visualR - 12);
+      }
+      // パーティクル
+      for (const p of particles) {
+        const alpha = Math.max(0, 1 - p.life / p.ttl);
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+
+      // 浮遊テキスト
+      for (const t of floatingTexts) {
+        const alpha = Math.max(0, 1 - t.life / t.ttl);
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = t.color;
+        ctx.font = "bold " + t.size + "px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(t.text, t.x, t.y);
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    /* ============================================================
+       ループ・リセット・入力
+    ============================================================ */
+    let lastTime = performance.now();
+    function loop(now) {
+      if (stopLoop) return;
+
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
+      update(dt);
+      draw();
+
+      requestAnimationFrame(loop);
+    }
+
+    function resetGame() {
+      bullets.length = 0;
+      allyBullets.length = 0;
+      enemyGroups.length = 0;
+      items.length = 0;
+      allies.length = 0;
+      floatingTexts.length = 0;
+      particles.length = 0;
+
+      weapon = { shotgun: 0, assault: 0, laser: 0, missile: 0 };
+      chestGoldMultiplier = 1;
+
+      elapsed = 0;
+      shootAcc = 0;
+      allyShootAcc = 0;
+      spawnEnemyTimer = 0;
+      spawnItemTimer = 0;
+      killCount = 0;
+      isGameOver = false;
+      stopLoop = false;
+      boss = null;
+      firstAllyUpgradeGiven = false;
+
+      killText.textContent = 0;
+      allyText.textContent = 0;
+
+      player = { x: W / 2, y: H - 80 };
+
+      overlay.style.opacity = 0;
+
+      overlay.classList.remove("clear", "gameover");
+      updateWeaponUI();
+
+    }
+
+    function startGame() {
+
+      if (!gameStarted) {
+        startBtn.classList.add("hidden"); // 初回だけSTARTを消す
+        gameStarted = true;
+      }
+
+      resetGame();
+      lastTime = performance.now();
+      stopLoop = false;
+
+      requestAnimationFrame(loop);
+    }
+
+
+
+    canvas.addEventListener("pointerdown", e => {
+      const rect = canvas.getBoundingClientRect();
+      const x = (e.clientX - rect.left) * (W / rect.width);
+      player.x = clamp(x, 20, W - 20);
+    });
+
+    canvas.addEventListener("pointermove", e => {
+      if (!e.buttons) return;
+      const rect = canvas.getBoundingClientRect();
+      const x = (e.clientX - rect.left) * (W / rect.width);
+      player.x = clamp(x, 20, W - 20);
+    });
+
+    const startBtn = document.getElementById("startBtn");
+
+    /* ===============================
+           STARTボタン (1つにまとめました)
+        =============================== */
+    startBtn.addEventListener("click", async () => {
+      // 1. AudioContextを有効化
+      await audioCtx.resume();
+
+      // 2. 起動確認用のテスト音 (不要なら削除OK)
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.connect(g);
+      g.connect(audioCtx.destination);
+      g.gain.value = 0.1;
+      osc.frequency.value = 440;
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.1);
+
+      // 3. 音源のロード（既にロード済みならスキップするように工夫もできますが、まずは確実に呼ぶ）
+      // ボタン連打対策として、ロード中はボタンを無効化するのも手です
+      try {
+        startBtn.textContent = "LOADING...";
+        await initSound();
+        console.log("Sound Loaded Successfully");
+      } catch (e) {
+        console.error("Sound load error:", e);
+        alert("音源ファイルの読み込みに失敗しました。ファイル名と場所を確認してください。");
+      }
+
+      // 4. ゲーム開始
+      if (!gameStarted) {
+        startBtn.classList.add("hidden");
+        gameStarted = true;
+      }
+      startGame();
+    });
+
+    /* ===============================
+       RESTARTボタン
+    =============================== */
+    restartBtn.addEventListener("click", () => {
+      if (!gameStarted) return;
+      startGame();
+    });
+
+
+
+
+  </script>
+</body>
+
+</html>
