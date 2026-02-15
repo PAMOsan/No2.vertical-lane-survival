@@ -17,22 +17,26 @@
     }
 
 /* =============================
-   上部HUD（薄く・レスポンシブ・ステージ幅に揃う）
+   上部HUD（折り返し防止・レスポンシブ対応）
 ============================= */
 #ui {
-  width: 77%;          /* ← 画面幅に合わせて縮む */
-  max-width: 520px;     /* ← ステージ幅と同じ最大幅 */
-  margin: 0 auto;       /* ← 中央寄せ */
-  padding: 6px 10px;    /* ← 高さを薄く */
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 6px 10px;
 
   display: flex;
   align-items: center;
-  gap: 12px;            /* ← 適度な間隔 */
+  gap: 12px;
 
   background: #000;
   font-size: 10px;
   font-weight: 700;
   color: #ffffff;
+
+  white-space: nowrap;   /* ← これが最重要 */
+  flex-wrap: nowrap;     /* ← 折り返し禁止 */
+  overflow: hidden;      /* ← はみ出し防止 */
 
   box-sizing: border-box;
 }
@@ -43,12 +47,14 @@
 
 #ui .value {
   color: #00ff66;
-  margin-right: 10px;   /* ← 少し余裕を持たせた */
+  margin-right: 10px;
 }
 
 /* 再挑戦ボタン（水色） */
 #ui button {
-  margin-left: auto;
+  flex-shrink: 0;        /* ← ボタンが縮まない */
+  white-space: nowrap;   /* ← ボタン内も折り返し禁止 */
+
   padding: 4px 12px;
   border-radius: 6px;
   border: none;
