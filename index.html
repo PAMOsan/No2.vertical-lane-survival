@@ -5,6 +5,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Vertical Lane Survival 完全版</title>
+
   <style>
     body {
       margin: 0;
@@ -15,38 +16,76 @@
       -webkit-user-select: none;
     }
 
-    #ui {
-      padding: 8px 12px;
-      display: flex;
-      gap: 16px;
-      align-items: center;
-      font-size: 14px;
-    }
+/* =============================
+   上部HUD（薄く・レスポンシブ・ステージ幅に揃う）
+============================= */
+#ui {
+  width: 77%;          /* ← 画面幅に合わせて縮む */
+  max-width: 520px;     /* ← ステージ幅と同じ最大幅 */
+  margin: 0 auto;       /* ← 中央寄せ */
+  padding: 6px 10px;    /* ← 高さを薄く */
 
-    #ui span.value {
-      min-width: 40px;
-      display: inline-block;
-      text-align: center;
-    }
+  display: flex;
+  align-items: center;
+  gap: 12px;            /* ← 適度な間隔 */
 
-    #ui button {
-      margin-left: auto;
-      padding: 6px 12px;
-      border-radius: 6px;
-      border: none;
-      background: #1f6feb;
-      color: #fff;
-      cursor: pointer;
-    }
+  background: #000;
+  font-size: 10px;
+  font-weight: 700;
+  color: #ffffff;
 
+  box-sizing: border-box;
+}
+
+#ui .label {
+  margin-right: 3px;
+}
+
+#ui .value {
+  color: #00ff66;
+  margin-right: 10px;   /* ← 少し余裕を持たせた */
+}
+
+/* 再挑戦ボタン（水色） */
+#ui button {
+  margin-left: auto;
+  padding: 4px 12px;
+  border-radius: 6px;
+  border: none;
+
+  background: #4db8ff;
+  color: #003355;
+  font-weight: 700;
+  font-size: 13px;
+
+  cursor: pointer;
+  box-shadow: 0 0 5px rgba(0, 150, 255, 0.6);
+}
+
+    /* =============================
+       ゲーム外枠（固定比率）
+    ============================= */
     #wrap {
-      max-width: 520px;
-      margin: 0 auto 12px;
-      padding: 0 8px;
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      margin-top: 4px;
+      /* HUD と少し間を空ける */
     }
 
-    canvas {
-      width: 100%;
+    #gameArea {
+      position: relative;
+      width: 520px;
+      height: 1100px;
+      transform-origin: top center;
+    }
+
+    /* =============================
+       canvas（固定サイズ）
+    ============================= */
+    #game {
+      width: 520px;
+      height: 1100px;
       background: #151515;
       border-radius: 8px;
       border: 3px solid #333;
@@ -54,46 +93,40 @@
       touch-action: none;
     }
 
-    #gameArea {
-      position: relative;
-    }
+    /* =============================
+       START MISSION（水色）
+    ============================= */
+    .startBtn {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
 
-    #overlay .main {
-      font-size: 48px;
+      padding: 22px 48px;
+      font-size: 26px;
+      /* 少し小さく */
       font-weight: 900;
-      color: #fff59d;
-      text-shadow: 0 0 16px #000;
+
+      border-radius: 14px;
+      border: none;
+
+      background: #4db8ff;
+      color: #003355;
+
+      cursor: pointer;
+      z-index: 30;
+
+      box-shadow: 0 0 12px rgba(0, 150, 255, 0.8);
     }
 
-    #overlay .sub {
-      margin-top: 8px;
-      font-size: 18px;
-    }
-
-    @keyframes clearShine {
-      0% {
-        text-shadow: 0 0 10px #fff, 0 0 20px #b388ff;
-        opacity: 0.6;
-      }
-
-      50% {
-        text-shadow: 0 0 20px #fff, 0 0 40px #e1baff;
-        opacity: 1;
-      }
-
-      100% {
-        text-shadow: 0 0 10px #fff, 0 0 20px #b388ff;
-        opacity: 0.6;
-      }
-    }
-
-    #overlay .main {
-      animation: clearShine 1.2s infinite;
+    .startBtn.hidden {
+      opacity: 0;
+      pointer-events: none;
     }
 
     /* =============================
-   overlay（中央の横長帯）
-============================= */
+       overlay（GAME OVER）
+    ============================= */
     #overlay {
       position: absolute;
       left: 0;
@@ -101,33 +134,27 @@
       transform: translateY(-50%);
       width: 100%;
       height: 25%;
-
       background: rgba(0, 0, 0, 0.55);
       backdrop-filter: blur(2px);
-
       display: flex;
       justify-content: center;
       align-items: center;
       flex-direction: column;
-
       pointer-events: none;
       text-align: center;
       border-radius: 8px;
-
       opacity: 0;
-      /* ←重要 */
+      z-index: 25;
     }
 
-    /* メインテキスト（CLEAR / GAME OVER） */
     #overlay .main {
-      font-size: 48px;
+      font-size: 46px;
+      /* 少し小さく */
       font-weight: 900;
-      padding: 12px 24px;
-      border-radius: 8px;
+      color: #ff6b6b;
       text-shadow: 0 0 16px #000;
     }
 
-    /* サブテキスト */
     #overlay .sub {
       margin-top: 8px;
       font-size: 20px;
@@ -135,121 +162,203 @@
       border-radius: 6px;
       background: rgba(0, 0, 0, 0.35);
     }
-
-    /* =============================
-   CLEAR 専用
-============================= */
-    #overlay.clear .main {
-      animation: clearShine 1.2s infinite;
-      color: #fff59d;
-    }
-
-    /* =============================
-   GAME OVER 専用
-============================= */
-    #overlay.gameover .main {
-      color: #ff6b6b;
-      text-shadow: 0 0 6px rgba(255, 0, 0, 0.4);
-      animation: none;
-    }
-
-    #overlay.gameover .sub {
-      color: #ddd;
-    }
-
-    .startBtn {
-      position: absolute;
-      left: 50%;
-      top: 50%;
-      transform: translate(-50%, -50%);
-      padding: 20px 40px;
-      font-size: 24px;
-      border-radius: 12px;
-      cursor: pointer;
-      z-index: 10;
-    }
-
-    .startBtn.hidden {
-      opacity: 0;
-      pointer-events: none;
-    }
   </style>
 </head>
 
 <body>
+
+  <!-- UI（ゲーム画面の外側） -->
   <div id="ui">
-    武器:<span class="value" id="weaponText">GUN</span>
+    GUN:<span class="value" id="weaponText">1Lv</span>
     味方:<span class="value" id="allyText">0</span>
     Kill:<span class="value" id="killText">0</span>
-    <button id="restartBtn">Restart</button>
-
+    <button id="restartBtn">再挑戦</button>
   </div>
+
+  <!-- STAGE 表示は削除（あなたの希望） -->
+
+  <!-- ゲーム画面 -->
   <div id="wrap">
     <div id="gameArea">
+
       <canvas id="game" width="520" height="1100"></canvas>
 
-      <button id="startBtn" class="startBtn">START</button>
+      <button id="startBtn" class="startBtn">START MISSION</button>
 
       <div id="overlay">
         <div class="main" id="overlayMain"></div>
         <div class="sub" id="overlaySub"></div>
       </div>
+
     </div>
   </div>
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
   <script>
     /* ============================================================
-       基盤
+       固定比率キャンバスをスマホで高さ75%に縮小
     ============================================================ */
+    function resizeGame() {
+      const gameArea = document.getElementById("gameArea");
+
+      const baseHeight = 1100;
+      const targetHeight = window.innerHeight * 0.75;
+
+      const scale = Math.min(1, targetHeight / baseHeight);
+
+      gameArea.style.transform = `scale(${scale})`;
+    }
+
+    resizeGame();
+    window.addEventListener("resize", resizeGame);
+
+
+
 
     /* =============================
-       WebAudio SEシステム
+       【修正】WebAudio シンセサイザーSEシステム
+       （mp3ファイルを読み込まず、プログラムで音を作り出します）
     ============================= */
 
     const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    const SE = {};
 
-    async function loadSE(name, url) {
-      const res = await fetch(url);
-      const buf = await res.arrayBuffer();
-      SE[name] = await audioCtx.decodeAudioData(buf);
-    }
-
+    // mp3読み込み関数は廃止し、直接音を作る関数に変更しました
     function playSE(name, volume = 1) {
-      if (!SE[name]) return;
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
 
-      const src = audioCtx.createBufferSource();
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
 
-      src.buffer = SE[name];
-      gain.gain.value = volume;
-
-      src.connect(gain);
+      osc.connect(gain);
       gain.connect(audioCtx.destination);
 
-      src.start(0);
+      // 音量の基本設定
+      gain.gain.setValueAtTime(volume, now);
+
+      switch (name) {
+        case "shoot": // 射撃音
+          osc.type = "square";
+          osc.frequency.setValueAtTime(800, now);
+          osc.frequency.exponentialRampToValueAtTime(100, now + 0.1);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+          osc.start(now);
+          osc.stop(now + 0.1);
+          break;
+
+        case "enemyDead": // ロボットを殴る（通常敵）
+        case "ロボットを殴る":
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(150, now);
+          osc.frequency.linearRampToValueAtTime(50, now + 0.1);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+          osc.start(now);
+          osc.stop(now + 0.1);
+          break;
+
+        case "eliteDead": // ロボットを強く殴る/鞭で攻撃（エリート）
+        case "ロボットを強く殴る":
+        case "鞭で攻撃":
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(220, now);
+          osc.frequency.linearRampToValueAtTime(50, now + 0.3);
+          gain.gain.setValueAtTime(volume * 1.5, now); // 少し大きく
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+          osc.start(now);
+          osc.stop(now + 0.3);
+          break;
+
+        case "bossDead": // 必殺技ヒット（ボス撃破）
+        case "必殺技ヒット":
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(100, now);
+          osc.frequency.exponentialRampToValueAtTime(10, now + 2.0); // 長い爆発音
+          gain.gain.setValueAtTime(volume, now);
+          gain.gain.linearRampToValueAtTime(0, now + 2.0);
+
+          // ノイズ効果（擬似的）として別のOscも重ねる
+          const osc2 = audioCtx.createOscillator();
+          const gain2 = audioCtx.createGain();
+          osc2.type = "sawtooth";
+          osc2.frequency.value = 50;
+          osc2.connect(gain2);
+          gain2.connect(audioCtx.destination);
+          gain2.gain.setValueAtTime(volume * 0.5, now);
+          gain2.gain.linearRampToValueAtTime(0, now + 1.5);
+          osc2.start(now);
+          osc2.stop(now + 1.5);
+
+          osc.start(now);
+          osc.stop(now + 2.0);
+          break;
+
+        case "upgrade": // 琴の滑奏（レベルアップ）
+        case "琴の滑奏":
+          // パラララン♪という音を再現
+          const notes = [523.25, 659.25, 783.99, 1046.50]; // ドミソド
+          notes.forEach((f, i) => {
+            const o = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            o.type = "sine";
+            o.connect(g);
+            g.connect(audioCtx.destination);
+            o.frequency.value = f;
+            g.gain.setValueAtTime(0, now);
+            g.gain.linearRampToValueAtTime(volume * 0.3, now + i * 0.05);
+            g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.05 + 0.4);
+            o.start(now + i * 0.05);
+            o.stop(now + i * 0.05 + 0.4);
+          });
+          break;
+
+        case "clear": // 教会の祈り（クリア）
+        case "教会の祈り":
+          // ファンファーレ風
+          const chord = [523.25, 659.25, 783.99]; // Cメジャー
+          chord.forEach((f, i) => {
+            const o = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            o.type = "triangle";
+            o.connect(g);
+            g.connect(audioCtx.destination);
+            o.frequency.value = f;
+            g.gain.setValueAtTime(0, now);
+            g.gain.linearRampToValueAtTime(volume * 0.3, now + 0.1);
+            g.gain.exponentialRampToValueAtTime(0.001, now + 3.0); // 長い余韻
+            o.start(now);
+            o.stop(now + 3.0);
+          });
+          break;
+
+        case "gameover": // お寺の鐘（ゲームオーバー）
+        case "お寺の鐘":
+          osc.type = "sine"; // 鐘のような音
+          osc.frequency.setValueAtTime(200, now); // 低い音
+          // 鐘特有の不協和音を出すための倍音
+          osc.frequency.exponentialRampToValueAtTime(198, now + 2.0);
+          gain.gain.setValueAtTime(volume, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 2.5);
+          osc.start(now);
+          osc.stop(now + 2.5);
+          break;
+
+        default:
+          // 未定義の音はピッと鳴らす
+          osc.frequency.value = 440;
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+          osc.start(now);
+          osc.stop(now + 0.1);
+          break;
+      }
+    }
+
+    // 互換性のため残しますが、ロード処理は行いません
+    async function initSound() {
+      // ユーザー操作時にContextをResumeするだけでOK
+      if (audioCtx.state === 'suspended') {
+        await audioCtx.resume();
+      }
     }
 
     // キー入力設定
@@ -328,26 +437,12 @@
     function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
     function dist2(ax, ay, bx, by) { const dx = ax - bx, dy = ay - by; return dx * dx + dy * dy; }
 
-    async function initSound() {
-      await audioCtx.resume();
-
-      await Promise.all([
-        loadSE("shoot", "ロボットを殴る.mp3"),
-        loadSE("enemyDead", "ロボットを強く殴る.mp3"),
-        loadSE("eliteDead", "鞭で攻撃.mp3"),
-        loadSE("bossDead", "必殺技ヒット.mp3"),
-        loadSE("upgrade", "琴の滑奏.mp3"),
-        loadSE("clear", "教会の祈り.mp3"),
-        loadSE("gameover", "お寺の鐘.mp3")
-      ]);
-    }
-
 
     function updateWeaponUI() {
       // ★武器タイプ廃止 → すべて GUN として扱う
       const lv = weapon.gun || 1;  // 初期値は Lv1
 
-      weaponText.textContent = `GUN : Lv${lv}`;
+      weaponText.textContent = `Lv${lv}`;
     }
 
     function getFireRate() {
@@ -667,7 +762,7 @@
     function shootOnce() {
 
       // 音
-      playSE("shoot", 0.4);
+      playSE("shoot", 0.1); // 合成音なので音量を少し下げています
 
 
 
@@ -1408,10 +1503,18 @@
 
     }
 
-    function startGame() {
+    /* ============================================================
+       【修正】ゲーム開始イベント
+       （コードの重複を削除し、確実に音声を初期化します）
+    ============================================================ */
+
+    const startBtn = document.getElementById("startBtn");
+
+    startBtn.addEventListener("click", async () => {
+      // 2. 音源ロードは不要なので即座にゲーム開始
+      startBtn.classList.add("hidden");
 
       if (!gameStarted) {
-        startBtn.classList.add("hidden"); // 初回だけSTARTを消す
         gameStarted = true;
       }
 
@@ -1420,9 +1523,15 @@
       stopLoop = false;
 
       requestAnimationFrame(loop);
-    }
+    });
 
-
+    document.getElementById("restartBtn").addEventListener("click", () => {
+      if (!gameStarted) return;
+      resetGame(); // Restart時もリセットをかける
+      lastTime = performance.now();
+      stopLoop = false;
+      requestAnimationFrame(loop);
+    });
 
     canvas.addEventListener("pointerdown", e => {
       const rect = canvas.getBoundingClientRect();
@@ -1436,55 +1545,6 @@
       const x = (e.clientX - rect.left) * (W / rect.width);
       player.x = clamp(x, 20, W - 20);
     });
-
-    const startBtn = document.getElementById("startBtn");
-
-    /* ===============================
-           STARTボタン (1つにまとめました)
-        =============================== */
-    startBtn.addEventListener("click", async () => {
-      // 1. AudioContextを有効化
-      await audioCtx.resume();
-
-      // 2. 起動確認用のテスト音 (不要なら削除OK)
-      const osc = audioCtx.createOscillator();
-      const g = audioCtx.createGain();
-      osc.connect(g);
-      g.connect(audioCtx.destination);
-      g.gain.value = 0.1;
-      osc.frequency.value = 440;
-      osc.start();
-      osc.stop(audioCtx.currentTime + 0.1);
-
-      // 3. 音源のロード（既にロード済みならスキップするように工夫もできますが、まずは確実に呼ぶ）
-      // ボタン連打対策として、ロード中はボタンを無効化するのも手です
-      try {
-        startBtn.textContent = "LOADING...";
-        await initSound();
-        console.log("Sound Loaded Successfully");
-      } catch (e) {
-        console.error("Sound load error:", e);
-        alert("音源ファイルの読み込みに失敗しました。ファイル名と場所を確認してください。");
-      }
-
-      // 4. ゲーム開始
-      if (!gameStarted) {
-        startBtn.classList.add("hidden");
-        gameStarted = true;
-      }
-      startGame();
-    });
-
-    /* ===============================
-       RESTARTボタン
-    =============================== */
-    restartBtn.addEventListener("click", () => {
-      if (!gameStarted) return;
-      startGame();
-    });
-
-
-
 
   </script>
 </body>
